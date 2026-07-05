@@ -1,0 +1,120 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id            String   @id @default(cuid())
+  discordId     String   @unique
+  username      String
+  discriminator String?
+  avatar        String?
+  email         String?
+  refreshToken  String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  servers UserServer[]
+  scans   Scan[]
+}
+
+// Join table: which guilds a user has admin access to (cached from OAuth guild list)
+model UserServer {
+  id        String   @id @default(cuid())
+  userId    String
+  guildId   String
+  name      String
+  icon      String?
+  isAdmin   Boolean  @default(false)
+  botInGuild Boolean @default(false)
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, guildId])
+}
+
+enum ScanMode {
+  QUICK
+  FULL
+  DEEP
+}
+
+enum ScanStatus {
+  PENDING
+  RUNNING
+  COMPLETED
+  FAILED
+}
+
+model Scan {
+  id          String     @id @default(cuid())
+  guildId     String
+  guildName   String
+  userId      String
+  mode        ScanMode   @default(FULL)
+  status      ScanStatus @default(PENDING)
+  overallScore Int?
+  scoreBreakdown Json?
+  startedAt   DateTime   @default(now())
+  completedAt DateTime?
+  error       String?
+
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  findings Finding[]
+
+  @@index([guildId])
+  @@index([userId])
+}
+
+enum FindingSeverity {
+  CRITICAL
+  HIGH
+  MEDIUM
+  LOW
+  INFO
+}
+
+enum FindingCategory {
+  ROLE_PERMISSIONS
+  BOT_SECURITY
+  RAID_PROTECTION
+  CHANNEL_PERMISSIONS
+  WEBHOOKS
+  AUDIT_LOG
+  MODERATOR_AUDIT
+}
+
+model Finding {
+  id          String          @id @default(cuid())
+  scanId      String
+  category    FindingCategory
+  severity    FindingSeverity
+  title       String
+  description String
+  recommendation String
+  targetId    String?
+  targetName  String?
+  metadata    Json?
+  createdAt   DateTime        @default(now())
+
+  scan Scan @relation(fields: [scanId], references: [id], onDelete: Cascade)
+
+  @@index([scanId])
+  @@index([severity])
+}
+
+model AlertLog {
+  id        String   @id @default(cuid())
+  guildId   String
+  type      String
+  message   String
+  metadata  Json?
+  createdAt DateTime @default(now())
+
+  @@index([guildId])
+}
